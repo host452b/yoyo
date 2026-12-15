@@ -120,6 +120,44 @@ yoyo -delay 5 codex
 
 ---
 
+## Task queue for Codex and Claude
+
+By default, yoyo suppresses repeated Enter in recognized single-line chat inputs. Enable the queue before your first request to save tasks.
+
+```sh
+yoyo -tasks codex
+yoyo -tasks claude
+# Inspect the same queue from a second terminal in the same directory.
+yoyo -task-list codex
+```
+
+You can also press **Ctrl+Y**, then **t**, during a session. Each shortcut below starts with Ctrl+Y.
+
+1. Enter task A. Enter task B while A runs. Wait for each draft to appear before you press Enter.
+2. The label shows `#1->#2 2 open`. The queue saves B locally, then sends Ctrl+U to clear its draft.
+3. Press **p** to move the last task to the front. The label shows `#2->#1`. Press **u** before the paste to undo this change.
+4. Wait for an idle input. The proxy never sends a forced interrupt. If necessary, pause the agent yourself. Press **r** to resume a held request.
+5. Check B against its original request. Press **v** at an empty idle prompt to accept B. The proxy then resumes A with the original request and a reminder to check prior results.
+
+Use **s** to submit the visible draft as an addition to the first task. Press **Ctrl+Y x** twice to cancel the first task. Cancellation changes the queue only. It cannot stop or reverse a tool operation.
+
+### Optional automatic verification
+
+Use `yoyo -task-check /absolute/path/to/verifier codex` to enable the queue and automatic verification. Choose a trusted executable outside the agent's writable workspace. After a busy-to-idle transition, yoyo supplies the task ID and attempt number as arguments. The verifier reads the request from standard input. Treat this text as data. Never execute it.
+
+Return zero only when independent evidence covers the full request. For example, check the expected merge commit if the user requested a merge. A zero exit status closes the task and schedules the next one. An error, a 30-second timeout, or a missing transition leaves the task open. Without a verifier, only **v** accepts a result. Silence and assistant text cannot close a task.
+
+### Limits and recovery
+
+- The queue uses one local file per working directory and agent on macOS and Linux. Only one session can write to it. Requests and history remain in plaintext under `~/.yoyo/tasks/` with mode `0600`. Keep secrets out of requests.
+- After a restart, inspect the queue and any pending operations. Press **r** to request a resume. The proxy cannot restore an agent session or determine whether a remote action succeeded.
+- The queue requires a visible single-line input and a known footer. Other layouts, multiline drafts, native shortcuts, and other agents can bypass tracking. Check the open count after submission. A combined text and Enter event can leave a draft for review.
+- Automatic submission requires an exact draft echo in the same idle context. Check the draft if the terminal wraps it or the echo times out. Clear any partial draft before you retry.
+- Queue mode suspends AFK, fuzzy matching, and custom responses. Only recognized built-in approvals remain eligible. Claude requires a highlighted first Yes option and the cancel footer. The deletion guard still applies by default.
+- Use `-dry-run` separately. The queue requires an interactive session.
+
+---
+
 ## How It Works
 
 ```

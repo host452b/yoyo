@@ -33,6 +33,7 @@ type StatusBar struct {
 	delaySecs    int
 	countdown    int // remaining seconds; -1 = no active countdown
 	rule         string
+	tasks        string
 	painted      bool
 	paintedWidth uint16
 	midSeq       bool
@@ -128,6 +129,9 @@ func (sb *StatusBar) WrapFrame(frame []byte) []byte {
 	sb.midSeq = endsMidEscape(frame) || endsMidUTF8(frame)
 
 	label := sb.labelText()
+	if sb.tasks != "" && len(label)+2 > int(sb.cols) {
+		label = " [yoyo " + sb.tasks + "] "
+	}
 	lw := uint16(len(label))
 	if sb.cols < lw+2 || sb.rows == 0 {
 		return frame // terminal too narrow
@@ -216,14 +220,25 @@ func (sb *StatusBar) labelText() string {
 	return base + sb.afkSuffix() + "] "
 }
 
+func (sb *StatusBar) SetTasks(s string) {
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	sb.tasks = s
+}
+
 func (sb *StatusBar) afkSuffix() string {
+	suffix := ""
+	if sb.tasks != "" {
+		suffix = " | " + sb.tasks
+	}
+
 	if !sb.afkEnabled {
-		return ""
+		return suffix
 	}
 	if sb.afkNudged {
-		return " | afk nudged"
+		return suffix + " | afk nudged"
 	}
-	return fmt.Sprintf(" | afk %ds", sb.afkRemain)
+	return suffix + fmt.Sprintf(" | afk %ds", sb.afkRemain)
 }
 
 func overlayAt(row, col uint16, color, text string) []byte {
