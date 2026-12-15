@@ -38,7 +38,7 @@ install:
 tidy:
 	go mod tidy
 
-# Manual release: build 4 platforms, generate checksums, upload to GitHub
+# Manual release: build 6 platforms, generate checksums, upload to GitHub
 # Release with install.sh. TAG must be set (e.g. make release TAG=v2.3.0).
 # The tag must already exist locally and on origin.
 release:

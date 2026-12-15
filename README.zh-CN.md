@@ -30,7 +30,19 @@ curl -fsSL https://github.com/host452b/yoyo/releases/latest/download/install.sh 
 pip install yoyo-cli
 ```
 
-pip 会根据你的系统自动选对应 wheel（linux-amd64 / linux-arm64 / macos-amd64 / macos-arm64）。和 `curl | sh` 装的是同一个二进制；wheel 里只打包 Go 编译产物，不依赖 Go 工具链也不依赖 Python 运行时库。
+pip 会选择对应架构的 wheel。每个包都包含编译好的 Go 程序。
+
+### Windows 预览版
+
+使用支持 ConPTY 的 Windows Terminal 和 64 位 Python。先下载对应 Python 架构的 x64 或 ARM64 wheel，再在下载目录运行以下命令。
+
+```powershell
+py -m pip install --upgrade --no-index --find-links . --pre yoyo-cli
+yoyo -v
+yoyo -tasks codex
+```
+
+安装后，`yoyo.exe` 位于 Python 的 Scripts 目录。如果找不到命令，请将该目录加入 PATH。使用 npm 的 `.cmd` 或 `.bat` 启动器时，yoyo 会拒绝含 Shell 特殊字符的参数。此时请直接运行原生可执行文件。
 
 ---
 
@@ -141,7 +153,7 @@ yoyo -task-list codex
 
 ### 范围与恢复
 
-- macOS、Linux 上按工作目录和 Agent 分开存储，同一队列只允许一个写入会话。原文和历史保存在 `~/.yoyo/tasks/` 的 `0600` 明文文件内。不要提交密码等敏感内容。
+- macOS、Linux 和 Windows 上按工作目录和 Agent 分开存储，同一队列只允许一个写入会话。原文和历史保存在 `~/.yoyo/tasks/` 的明文文件内。Unix 权限为 `0600`，Windows 使用继承的文件权限。不要提交密码等敏感内容。
 - 重启后先查看记录并核对在途操作，再按 Ctrl+Y r 恢复。yoyo 无法还原 Agent 内部会话，也无法仅凭画面判断远端操作结果。
 - 仅支持可见的单行输入框和已识别的页脚。多行、其他布局、原生快捷键及其他 Agent 可能绕过记录。请核对任务计数。文字和 Enter 同批到达时可能保留草稿，需核对后再按 Enter。
 - 自动提交要求空闲画面上下文不变，且草稿完整回显。换行、回显超时等情况请检查输入框，重试前先清理残留草稿。
@@ -462,7 +474,7 @@ ps -eo pid,lstart,command | grep '[y]oyo'
 |------|------|
 | Linux | 完全支持 |
 | macOS | 完全支持 |
-| Windows | 能编译能运行；PTY resize 是 no-op |
+| Windows | x64 和 ARM64 预览版，支持 ConPTY，待原生验证。 |
 
 源码构建需要 Go 1.22+。
 

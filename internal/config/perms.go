@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 )
 
 // CheckPerms warns (to w) if path is writable by group or other. Callers
@@ -14,6 +15,9 @@ import (
 //
 // Returned bool is true if the file is suspicious (perms too loose).
 func CheckPerms(path string, w io.Writer) bool {
+	if runtime.GOOS == "windows" {
+		return false
+	} // Windows uses ACLs.
 	info, err := os.Stat(path)
 	if err != nil {
 		return false // stat failed, don't warn — Load will surface the error
