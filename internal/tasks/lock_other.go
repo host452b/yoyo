@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 package tasks
 
@@ -7,4 +7,4 @@ import (
 	"os"
 )
 
-func lock(*os.File) error { return errors.New("task queues require macOS or Linux") }
+func lock(*os.File) error { return errors.New("task queues require macOS, Linux, or Windows") }

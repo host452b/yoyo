@@ -25,3 +25,6 @@ func (t *Term) WatchResize(onResize func(cols, rows int)) func() {
 		close(ch)
 	}
 }
+
+func sizeFile(f *os.File) *os.File  { return f }
+func enableOutput() (func(), error) { return nil, nil }

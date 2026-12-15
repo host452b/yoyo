@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -395,7 +396,7 @@ func main() {
 	// Get initial terminal size
 	cols, rows := t.Size()
 
-	// Start SIGWINCH watcher (Unix only; no-op on Windows)
+	// Track the visible terminal dimensions.
 	scr := screen.New(cols, rows)
 	scr.SetLogger(log)
 	sb := statusbar.New(uint16(rows), uint16(cols), cfg.Defaults.Enabled, eff.Delay)
@@ -416,7 +417,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "failed to create PTY:", err)
 		os.Exit(1)
 	}
-	defer p.Close()
+	closePTY := sync.OnceFunc(func() { _ = p.Close() })
+	defer closePTY()
 
 	// Set PTY size BEFORE starting the child so the child never sees 0×0.
 	if err := p.Resize(cols, rows); err != nil {
@@ -424,6 +426,11 @@ func main() {
 	}
 
 	cmd := p.Command(args[0], args[1:]...)
+	if err := prepareCommand(cmd); err != nil {
+		t.Restore()
+		fmt.Fprintln(os.Stderr, "yoyo:", err)
+		os.Exit(1)
+	}
 	// Give the child a clean environment: correct TERM for the PTY,
 	// and strip tmux variables so the child doesn't think it's in tmux.
 	cmd.Env = buildChildEnv(os.Environ())
@@ -445,6 +452,10 @@ func main() {
 		}
 	}
 
+	// ConPTY retains its pipe until the host closes the console.
+	if _, ok := p.(ptylib.ConPty); ok {
+		go func() { _ = cmd.Wait(); closePTY() }()
+	}
 	log.Infof("started %s (kind=%s, delay=%ds)", args[0], kind, eff.Delay)
 
 	// Also hook resize to update PTY

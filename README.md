@@ -37,9 +37,22 @@ Auto-detects your OS and architecture (linux/darwin × amd64/arm64). No Go requi
 pip install yoyo-cli
 ```
 
-pip picks the matching pre-built wheel (linux-amd64 / linux-arm64 /
-macos-amd64 / macos-arm64). Same binary as the `curl | sh` install; no Go or
-Python-runtime dependency — the wheel bundles only the compiled Go binary.
+pip selects a wheel for your platform. Each wheel contains a compiled Go binary.
+
+### Windows preview
+
+Use Windows Terminal and a 64-bit Python installation. The preview includes x64 and ARM64 wheels.
+Download the wheel for your Python architecture first. Run these commands from its directory.
+
+```powershell
+py -m pip install --upgrade --no-index --find-links . --pre yoyo-cli
+yoyo -v
+yoyo -tasks codex
+```
+
+The wheel installs `yoyo.exe` in the Python Scripts directory. Add this directory to PATH if necessary.
+Run the proxy in a console with ConPTY support. Native executables support direct argument passing.
+Use a native executable for arguments with shell metacharacters. The proxy rejects those arguments for batch launchers.
 
 ---
 
@@ -88,7 +101,7 @@ sudo mv yoyo /usr/local/bin/
 ### Verify
 
 ```bash
-yoyo -v      # prints the installed version, e.g. "yoyo v2.7.0"
+yoyo -v      # prints the installed version, e.g. "yoyo v2.8.0"
 yoyo -h      # full usage
 ```
 
@@ -149,7 +162,7 @@ Return zero only when independent evidence covers the full request. For example,
 
 ### Limits and recovery
 
-- The queue uses one local file per working directory and agent on macOS and Linux. Only one session can write to it. Requests and history remain in plaintext under `~/.yoyo/tasks/` with mode `0600`. Keep secrets out of requests.
+- The queue uses one local file per working directory and agent on macOS, Linux, and Windows. Only one session can write to it. Requests and history remain in plaintext under `~/.yoyo/tasks/` with mode `0600` on Unix. Windows uses inherited file permissions. Keep secrets out of requests.
 - After a restart, inspect the queue and any pending operations. Press **r** to request a resume. The proxy cannot restore an agent session or determine whether a remote action succeeded.
 - The queue requires a visible single-line input and a known footer. Other layouts, multiline drafts, native shortcuts, and other agents can bypass tracking. Check the open count after submission. A combined text and Enter event can leave a draft for review.
 - Automatic submission requires an exact draft echo in the same idle context. Check the draft if the terminal wraps it or the echo times out. Clear any partial draft before you retry.
@@ -565,7 +578,7 @@ bytes and open an issue.
 |----------|--------|
 | Linux | Fully supported |
 | macOS | Fully supported |
-| Windows | Builds and runs; PTY resize is a no-op |
+| Windows | Preview for x64 and ARM64 with ConPTY. Native checks are pending. |
 
 Requirements: Go 1.22+ to build from source.
 

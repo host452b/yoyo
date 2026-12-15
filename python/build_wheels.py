@@ -16,12 +16,14 @@ For each supported (GOOS, GOARCH) pair, this script:
    (the binary) plus standard ``dist-info/`` metadata.
 3. Writes the wheel to ``python/dist/``.
 
-Supported platforms (no Windows — yoyo's Windows support is partial):
+Supported platforms:
 
 - linux/amd64  → manylinux2014_x86_64
 - linux/arm64  → manylinux2014_aarch64
-- darwin/amd64 → macosx_10_12_x86_64
-- darwin/arm64 → macosx_11_0_arm64
+- darwin/amd64 → macosx_12_0_x86_64
+- darwin/arm64 → macosx_12_0_arm64
+- windows/amd64 → win_amd64
+- windows/arm64 → win_arm64
 
 Upload (manual, after `scripts/release.sh` finishes the GitHub release):
 
@@ -49,8 +51,10 @@ PLATFORMS: List[Tuple[str, str, str]] = [
     # (GOOS, GOARCH, wheel platform tag)
     ("linux",  "amd64", "manylinux2014_x86_64"),
     ("linux",  "arm64", "manylinux2014_aarch64"),
-    ("darwin", "amd64", "macosx_10_12_x86_64"),
-    ("darwin", "arm64", "macosx_11_0_arm64"),
+    ("darwin", "amd64", "macosx_12_0_x86_64"),
+    ("darwin", "arm64", "macosx_12_0_arm64"),
+    ("windows", "amd64", "win_amd64"),
+    ("windows", "arm64", "win_arm64"),
 ]
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -82,6 +86,7 @@ def wheel_metadata(version: str, readme_path: Path) -> str:
         "Classifier: Operating System :: MacOS :: MacOS X\n"
         "Classifier: Topic :: Utilities\n"
         "Classifier: Topic :: Terminals\n"
+        "Classifier: Operating System :: Microsoft :: Windows\n"
         "Requires-Python: >=3.8\n"
         "Description-Content-Type: text/markdown\n"
         "\n"
@@ -137,8 +142,9 @@ def build_wheel(version: str, platform_tag: str, binary_path: Path,
     # Build the list of wheel entries. Each entry is (arcname, bytes, mode).
     # Binaries go in `<dist>.data/scripts/yoyo` so pip places them on PATH.
     # The dist-info/ files are metadata.
+    executable = "yoyo.exe" if platform_tag.startswith("win_") else "yoyo"
     entries: List[Tuple[str, bytes, int]] = [
-        (f"{dist}.data/scripts/yoyo",       binary_bytes, 0o755),
+        (f"{dist}.data/scripts/{executable}",       binary_bytes, 0o755),
         (f"{dist}.dist-info/METADATA",      metadata_bytes, 0o644),
         (f"{dist}.dist-info/WHEEL",         wheel_bytes, 0o644),
     ]
