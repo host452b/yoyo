@@ -79,7 +79,7 @@ sudo mv yoyo /usr/local/bin/
 ### 验证安装
 
 ```bash
-yoyo -v      # 打印已装版本，例如 "yoyo v2.7.0"
+yoyo -v      # 打印已装版本，例如 "yoyo v2.8.0"
 yoyo -h      # 完整用法
 ```
 

@@ -21,8 +21,16 @@ After install:
 
 ```bash
 yoyo -h       # usage
-yoyo claude   # wrap Claude Code with 3s auto-approve delay
+yoyo -v       # show the installed version
+yoyo claude   # wrap Claude Code
+yoyo -tasks codex  # enable the local task queue
 ```
+
+The macOS wheels require macOS 12 or later.
+
+Use `yoyo -tasks codex` or `yoyo -tasks claude` to save single-line requests from recognized chat inputs.
+The queue stores plaintext locally. Keep secrets out of requests.
+Use `yoyo -task-list codex` or `yoyo -task-list claude` to inspect the queue.
 
 See the [main project README](https://github.com/host452b/yoyo#readme) for
 flags, runtime controls, config file format, safety guard, AFK / fuzzy

@@ -4,6 +4,24 @@ All notable changes to yoyo are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] — 2026-12-15
+
+### Task queue for Codex and Claude
+
+- Start with `yoyo -tasks codex` or `yoyo -tasks claude`. Press Ctrl+Y, then t to enable the queue during a session.
+- Press Ctrl+Y, then p to give the last task priority at the next idle prompt. Use Ctrl+Y, then u to undo this change before the paste.
+- Verify the result and press Ctrl+Y, then v. yoyo resumes the previous request. Use `-task-check` with a trusted executable for automatic verification.
+- Inspect saved requests with `yoyo -task-list codex` or `yoyo -task-list claude`. Check pending operations before you resume a task after a restart.
+
+The queue stores plaintext requests and history under `~/.yoyo/tasks/`. Keep secrets out of requests. Only recognized single-line chat inputs support the queue. Queue mode suspends AFK, fuzzy matching, and custom responses.
+
+### Other changes since the v2.6.0 GitHub release
+
+- Suppress repeated Enter in recognized single-line chat inputs.
+- Recognize Codex retry menus, waiting menus, and MCP tool approvals.
+- Show the AFK countdown and keyboard shortcuts. The default AFK interval is now 180 seconds. AFK remains optional. When active, it can confirm the highlighted menu choice, including a persistent grant or cancellation.
+- The macOS binaries and wheels for this release require macOS 12 or later. Linux packages support amd64 and arm64.
+
 ## [2.7.0] — 2026-09-30
 
 ### Added

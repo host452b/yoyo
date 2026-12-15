@@ -88,7 +88,7 @@ sudo mv yoyo /usr/local/bin/
 ### Verify
 
 ```bash
-yoyo -v      # prints the installed version, e.g. "yoyo v2.7.0"
+yoyo -v      # prints the installed version, e.g. "yoyo v2.8.0"
 yoyo -h      # full usage
 ```
 

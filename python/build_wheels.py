@@ -20,8 +20,8 @@ Supported platforms (no Windows — yoyo's Windows support is partial):
 
 - linux/amd64  → manylinux2014_x86_64
 - linux/arm64  → manylinux2014_aarch64
-- darwin/amd64 → macosx_10_12_x86_64
-- darwin/arm64 → macosx_11_0_arm64
+- darwin/amd64 → macosx_12_0_x86_64
+- darwin/arm64 → macosx_12_0_arm64
 
 Upload (manual, after `scripts/release.sh` finishes the GitHub release):
 
@@ -49,8 +49,8 @@ PLATFORMS: List[Tuple[str, str, str]] = [
     # (GOOS, GOARCH, wheel platform tag)
     ("linux",  "amd64", "manylinux2014_x86_64"),
     ("linux",  "arm64", "manylinux2014_aarch64"),
-    ("darwin", "amd64", "macosx_10_12_x86_64"),
-    ("darwin", "arm64", "macosx_11_0_arm64"),
+    ("darwin", "amd64", "macosx_12_0_x86_64"),
+    ("darwin", "arm64", "macosx_12_0_arm64"),
 ]
 
 # ── helpers ─────────────────────────────────────────────────────────────────
