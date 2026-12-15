@@ -23,6 +23,7 @@ import (
 	"github.com/host452b/yoyo/internal/proxy"
 	"github.com/host452b/yoyo/internal/screen"
 	"github.com/host452b/yoyo/internal/statusbar"
+	"github.com/host452b/yoyo/internal/tasks"
 	"github.com/host452b/yoyo/internal/term"
 )
 
@@ -46,6 +47,13 @@ RUNTIME CONTROLS  (while an agent is running inside yoyo)
                 Independent of auto-approve; existing drafts are left alone.
   Ctrl+Y  f     Toggle fuzzy fallback (off by default): detect generic y/n
                 prompts after the screen has stayed stable.
+  Ctrl+Y  t     Enable the local task queue for Codex or Claude.
+  Ctrl+Y  p     Give the last task priority at the next idle prompt.
+  Ctrl+Y  u     Undo priority before yoyo pastes the task.
+  Ctrl+Y  s     Add the current draft to the first task.
+  Ctrl+Y  v     Accept the result. Start the next task when idle.
+  Ctrl+Y  r     Resume the first task after you check its status.
+  Ctrl+Y  x     Press this shortcut twice to cancel the first task.
   Ctrl+Y  d     Save a diagnostic dump (screen, state, config, log tail,
                 environment) to ~/.yoyo/dumps/ for troubleshooting.
   Ctrl+Y  q     Force-kill a stuck child agent and exit yoyo.
@@ -118,6 +126,20 @@ FLAGS
   -fuzzy-stable duration
         Screen-stability window before fuzzy attempts a vocabulary
         match (default 3s).
+
+  -tasks
+        Save single-line requests from recognized Codex or Claude inputs.
+        Enter queues a request. Repeated Enter does not change priority.
+        The queue stores plaintext in ~/.yoyo/tasks/ for this directory and agent.
+        Inspect open tasks after a restart. Use Ctrl+Y r to resume.
+
+  -task-list
+        Show the saved tasks for this directory and agent. Then exit.
+
+  -task-check path
+        Enable -tasks. Run a trusted verifier after a busy task becomes idle.
+        Supply an absolute executable path. The arguments are task ID and attempt.
+        The verifier reads the request from stdin. Exit zero accepts the result.
 
   -no-safety
         Disable the deletion-command safety guard. By default yoyo
@@ -196,6 +218,9 @@ func main() {
 		afkIdle     = flag.Duration("afk-idle", config.DefaultAfkIdle, "AFK idle threshold")
 		fuzzy       = flag.Bool("fuzzy", false, "enable generic fuzzy fallback detector")
 		fuzzyStable = flag.Duration("fuzzy-stable", 3*time.Second, "screen-stable window before fuzzy attempts vocabulary match")
+		manageTasks = flag.Bool("tasks", false, "enable the task queue")
+		listTasks   = flag.Bool("task-list", false, "show saved tasks")
+		taskCheck   = flag.String("task-check", "", "absolute path to a trusted verifier")
 		noSafety    = flag.Bool("no-safety", false, "disable the deletion-command safety guard (default: guard enabled)")
 	)
 	flag.Parse()
@@ -241,6 +266,49 @@ func main() {
 	// Identify agent kind
 	kind := agent.KindFromCommand(args[0])
 
+	var taskPath string
+	if kind == agent.KindCodex || kind == agent.KindClaude {
+		taskPath, err = tasks.Path(kind.String())
+	}
+	if *taskCheck != "" {
+		*manageTasks = true
+		if !filepath.IsAbs(*taskCheck) {
+			fmt.Fprintln(os.Stderr, "Use an absolute path for -task-check.")
+			os.Exit(2)
+		}
+	}
+	if *manageTasks || *listTasks {
+		if taskPath == "" || err != nil {
+			fmt.Fprintln(os.Stderr, "The queue needs Codex or Claude and a home directory.")
+			os.Exit(2)
+		}
+		if *listTasks {
+			state, err := tasks.Read(taskPath)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			fmt.Printf("%d open tasks\n", len(state.Open))
+			for _, t := range state.Open {
+				fmt.Printf("#%d (%d attempts) %q\n", t.ID, t.Attempts, t.Request)
+			}
+			for _, t := range state.History {
+				status := t.Evidence
+				if t.Cancelled {
+					status = "cancelled"
+				}
+				fmt.Printf("#%d [%q] %q\n", t.ID, status, t.Request)
+			}
+			return
+		}
+		if *dryRun {
+			fmt.Fprintln(os.Stderr, "Use -tasks without -dry-run.")
+			os.Exit(2)
+		}
+	}
+	if *dryRun {
+		taskPath = ""
+	}
 	// Build cliFlags from parsed flags (nil fields = flag not explicitly passed).
 	cliF := cliFlags{LogPath: *logPath, NoSafety: *noSafety}
 	if *delay >= 0 {
@@ -423,6 +491,9 @@ func main() {
 
 	pr := proxy.New(proxy.Config{
 		PTY:          p,
+		TaskPath:     taskPath,
+		Tasks:        *manageTasks,
+		TaskCheck:    *taskCheck,
 		RuleChain:    chain,
 		Memory:       memory.New(),
 		StatusBar:    sb,
@@ -450,6 +521,10 @@ func main() {
 
 	if err := pr.Run(); err != nil {
 		log.Errorf("proxy error: %v", err)
+		t.Restore()
+		fmt.Fprintln(os.Stderr, "yoyo:", err)
+		_ = cmd.Process.Kill()
+		os.Exit(1)
 	}
 
 	// Exit summary

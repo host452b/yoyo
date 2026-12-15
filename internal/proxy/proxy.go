@@ -2,6 +2,9 @@
 package proxy
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"io"
 	"os"
 	"runtime/debug"
@@ -16,6 +19,7 @@ import (
 	"github.com/host452b/yoyo/internal/memory"
 	"github.com/host452b/yoyo/internal/screen"
 	"github.com/host452b/yoyo/internal/statusbar"
+	"github.com/host452b/yoyo/internal/tasks"
 	"github.com/host452b/yoyo/internal/term"
 )
 
@@ -39,6 +43,9 @@ type Config struct {
 	Term      *term.Term
 	Screen    *screen.Screen
 	AgentKind agent.Kind
+	TaskPath  string
+	Tasks     bool
+	TaskCheck string
 	Delay     int // seconds
 	Enabled   bool
 	DryRun    bool
@@ -132,6 +139,30 @@ func (p *Proxy) Run() error {
 		stdout = os.Stdout
 	}
 
+	var userPaste pasteState
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tracker := taskControl{path: cfg.TaskPath, check: cfg.TaskCheck, checked: make(chan checkResult, 1)}
+	if cfg.TaskPath != "" && !cfg.Tasks {
+		if state, err := tasks.Read(cfg.TaskPath); err == nil && len(state.Open) > 0 {
+			tracker.note = fmt.Sprintf("%d saved ^Yt", len(state.Open))
+		}
+	}
+	if cfg.Tasks {
+		if err := tracker.start(); err != nil {
+			return err
+		}
+	}
+	defer func() {
+		if tracker.q != nil {
+			if tracker.active() {
+				fmt.Fprintf(stdout, "\r\nyoyo: %d open tasks. Use yoyo -task-list %s.\r\n", len(tracker.q.Open), cfg.AgentKind)
+			}
+			tracker.q.Close()
+		}
+	}()
+	taskTicker := time.NewTicker(100 * time.Millisecond)
+	defer taskTicker.Stop()
 	inputCh := make(chan []byte, 32)
 	outputCh := make(chan []byte, 32)
 	done := make(chan struct{})
@@ -309,6 +340,15 @@ func (p *Proxy) Run() error {
 	// for them. Status bar flips to show "danger: <snippet>" so the user
 	// knows why approval was skipped.
 	sendApproval := func(result *detector.MatchResult, label string) {
+		if userPaste.active {
+			return
+		}
+		if tracker.q != nil && (!tracker.allows(agentKind, cfg.Screen.Text(), result) || len(inputCh) > 0 || len(outputCh) > 0) {
+			return
+		}
+		if _, chat := agentKind.Composer(cfg.Screen.Snapshot()); chat {
+			return
+		}
 		if cfg.SafetyEnabled {
 			if hit, snippet := detector.ContainsDangerousCommand(cfg.Screen.Text()); hit {
 				cfg.StatusBar.SetRule("danger: " + snippet)
@@ -331,6 +371,7 @@ func (p *Proxy) Run() error {
 	}
 
 	refreshCountdowns := func() {
+		cfg.StatusBar.SetTasks(tracker.label())
 		remaining := func(deadline time.Time) int {
 			secs := int(time.Until(deadline).Seconds() + 0.5)
 			if secs < 0 {
@@ -348,12 +389,25 @@ func (p *Proxy) Run() error {
 	statusTicker := time.NewTicker(time.Second)
 	defer statusTicker.Stop()
 	refreshCountdowns()
-	if afkEnabled {
+	if afkEnabled || tracker.label() != "" {
 		stdout.Write(cfg.StatusBar.WrapFrame(nil))
 	}
 
 	for {
 		select {
+		case result := <-tracker.checked:
+			tracker.result(result)
+			refreshCountdowns()
+			stdout.Write(cfg.StatusBar.WrapFrame(nil))
+		case <-taskTicker.C:
+			if tracker.active() && !userPaste.active && !prefixActive && len(inputCh) == 0 && len(outputCh) == 0 && approvalTimer == nil {
+				old := tracker.label()
+				tracker.tick(ctx, cfg, agentKind, chain)
+				if old != tracker.label() {
+					refreshCountdowns()
+					stdout.Write(cfg.StatusBar.WrapFrame(nil))
+				}
+			}
 		case <-statusTicker.C:
 			if afkEnabled || approvalTimer != nil {
 				refreshCountdowns()
@@ -382,6 +436,12 @@ func (p *Proxy) Run() error {
 			if afkIdleTimer != nil {
 				afkIdleTimer.Reset(cfg.AfkIdle)
 				afkDeadline = time.Now().Add(cfg.AfkIdle)
+			}
+			if userPaste.contains(data) {
+				cancelApproval()
+				tracker.input()
+				cfg.PTY.Write(data)
+				continue
 			}
 			// Kitty keyboard protocol: terminals such as Ghostty encode
 			// Ctrl+Y as "\x1b[121;5u" (not the legacy 0x19 byte) once the
@@ -427,12 +487,15 @@ func (p *Proxy) Run() error {
 			// because their state is local to Run. Covers two scenarios per letter:
 			//   (A) "\x19<letter>" arrives as one chunk from stdin
 			//   (B) "\x19" then "<letter>" arrive as separate chunks (prefixActive=true)
+			inline := func(b byte) bool {
+				return strings.IndexByte("afqd", b) >= 0 || cfg.TaskPath != "" && (b == 't' || tracker.q != nil && strings.IndexByte("prvxsu", b) >= 0)
+			}
 			var toggleCmd byte
 			switch {
-			case len(data) >= 2 && data[0] == prefixByte && (data[1] == 'a' || data[1] == 'f' || data[1] == 'q' || data[1] == 'd'):
+			case len(data) >= 2 && data[0] == prefixByte && inline(data[1]):
 				toggleCmd = data[1]
 				data = data[2:]
-			case prefixActive && len(data) > 0 && (data[0] == 'a' || data[0] == 'f' || data[0] == 'q' || data[0] == 'd'):
+			case prefixActive && len(data) > 0 && inline(data[0]):
 				toggleCmd = data[0]
 				data = data[1:]
 			}
@@ -445,6 +508,11 @@ func (p *Proxy) Run() error {
 					prefixTimerCh = nil
 				}
 				switch toggleCmd {
+				case 't', 'p', 'r', 'v', 'x', 's', 'u':
+					cancelApproval()
+					view := cfg.Screen.Snapshot()
+					c, known := agentKind.Composer(view)
+					tracker.command(toggleCmd, c, known && chain.Detect(view.Text) == nil, cfg.PTY)
 				case 'a':
 					afkEnabled = !afkEnabled
 					if afkEnabled {
@@ -512,12 +580,50 @@ func (p *Proxy) Run() error {
 				if cfg.Log != nil {
 					cfg.Log.Infof("user input during delay, cancelling approval")
 				}
-				approvalTimer.Stop()
-				approvalTimer = nil
-				timerCh = nil
-				cfg.StatusBar.SetCountdown(-1)
+				cancelApproval()
 			}
 
+			// A terminal can deliver the draft and its Enter keys together.
+			// The child has not echoed that text yet. In managed mode, leave it
+			// for review instead of saving the previous frame as the new task.
+			if len(data) > 1 && data[len(data)-1] == '\r' && data[0] != '\r' && !bytes.ContainsAny(data, "\x1b\n") {
+				if _, known := agentKind.Composer(cfg.Screen.Snapshot()); known {
+					data = bytes.TrimRight(data, "\r")
+					if tracker.q == nil {
+						data = append(data, '\r')
+					} else {
+						tracker.note = "check draft"
+					}
+				}
+			}
+			if bareEnter(data) {
+				view := cfg.Screen.Snapshot()
+				c, known := agentKind.Composer(view)
+				if known && agentKind.Detect(view.Text) == nil {
+					if tracker.q != nil && len(outputCh) > 0 {
+						tracker.note = "check draft"
+						refreshCountdowns()
+						stdout.Write(cfg.StatusBar.WrapFrame(nil))
+						continue
+					}
+					if tracker.enter(c, cfg.PTY) {
+						refreshCountdowns()
+						stdout.Write(cfg.StatusBar.WrapFrame(nil))
+						continue
+					}
+					data = []byte{13}
+				} else {
+					tracker.input()
+					if tracker.q != nil && agentKind.Detect(view.Text) == nil {
+						tracker.note = "untracked input"
+					}
+				}
+			} else {
+				tracker.input()
+			}
+			if tracker.q != nil {
+				refreshCountdowns()
+			}
 			cfg.PTY.Write(data)
 
 		case data, ok := <-outputCh:
@@ -541,6 +647,7 @@ func (p *Proxy) Run() error {
 				afkDeadline = time.Now().Add(cfg.AfkIdle)
 			}
 			text := cfg.Screen.Text()
+			tracker.observe(text)
 
 			if fuzzyEnabled {
 				h := detector.HashBody(text)
@@ -566,6 +673,12 @@ func (p *Proxy) Run() error {
 
 			if enabled {
 				result := chain.Detect(text)
+				if result != nil {
+					_, chat := agentKind.Composer(cfg.Screen.Snapshot())
+					if userPaste.active || chat || !tracker.allows(agentKind, text, result) {
+						result = nil
+					}
+				}
 				if result == nil {
 					// A split or redrawn footer can temporarily stop matching while
 					// the approved body is still visible. Retain its send suppression.
@@ -655,7 +768,7 @@ func (p *Proxy) Run() error {
 			if menu != nil {
 				question = "menu:" + menu.Hash
 			}
-			if !afkEnabled || prefixActive || approvalTimer != nil || len(inputCh) > 0 || len(outputCh) > 0 ||
+			if userPaste.active || tracker.q != nil || !afkEnabled || prefixActive || approvalTimer != nil || len(inputCh) > 0 || len(outputCh) > 0 ||
 				question == "" || afkAttempted[question] || (menu == nil && chain.Detect(view.Text) != nil) ||
 				(menu != nil && menu.Hash == approvedHash) {
 				if cfg.Log != nil {
@@ -758,7 +871,7 @@ func (p *Proxy) Run() error {
 		case <-fuzzyStableTimerCh:
 			fuzzyStableTimerCh = nil
 			fuzzyStableTimer = nil
-			if afkPending != "" {
+			if userPaste.active || tracker.q != nil || afkPending != "" {
 				break // AFK owns this draft until it is verified or cancelled
 			}
 			// Re-read the current text and run vocab match.
