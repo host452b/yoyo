@@ -9,8 +9,9 @@ import (
 
 // Term manages raw mode for a terminal file descriptor.
 type Term struct {
-	file     *os.File
-	oldState *term.State
+	file          *os.File
+	oldState      *term.State
+	restoreOutput func()
 }
 
 // New creates a Term wrapping the given file (typically os.Stdin).
@@ -34,6 +35,12 @@ func (t *Term) EnableRaw() error {
 	if err != nil {
 		return err
 	}
+	restore, err := enableOutput()
+	if err != nil {
+		_ = term.Restore(int(t.file.Fd()), state)
+		return err
+	}
+	t.restoreOutput = restore
 	t.oldState = state
 	return nil
 }
@@ -41,6 +48,9 @@ func (t *Term) EnableRaw() error {
 // Restore returns the terminal to its original mode.
 // Safe to call even if EnableRaw was never called or file is nil.
 func (t *Term) Restore() {
+	if t.restoreOutput != nil {
+		t.restoreOutput()
+	}
 	if t.oldState != nil && t.file != nil {
 		term.Restore(int(t.file.Fd()), t.oldState)
 	}
@@ -52,7 +62,7 @@ func (t *Term) Size() (cols, rows int) {
 	if t.file == nil {
 		return 80, 24
 	}
-	w, h, err := term.GetSize(int(t.file.Fd()))
+	w, h, err := term.GetSize(int(sizeFile(t.file).Fd()))
 	if err != nil {
 		return 80, 24 // safe default
 	}

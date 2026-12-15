@@ -1,10 +1,11 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package tasks
 
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ func TestRecoveryAndLock(t *testing.T) {
 	}
 	q.Close()
 	f, err := os.Stat(path)
-	if err != nil || f.Mode().Perm() != 0600 {
+	if err != nil || (runtime.GOOS != "windows" && f.Mode().Perm() != 0600) {
 		t.Fatalf("permissions: %v %v", f, err)
 	}
 	q, err = Open(path)

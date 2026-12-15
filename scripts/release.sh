@@ -7,10 +7,10 @@
 #
 # What it does:
 #   1. Validates the tag format and the working state.
-#   2. Cross-compiles yoyo for linux/darwin × amd64/arm64.
-#   3. Writes SHA-256 checksums of all four binaries to checksums.txt.
+#   2. Cross-compiles yoyo for linux/darwin/windows × amd64/arm64.
+#   3. Writes SHA-256 checksums of all six binaries to checksums.txt.
 #   4. Extracts the matching section from CHANGELOG.md as release notes.
-#   5. Publishes a GitHub release (via `gh`) with the four binaries,
+#   5. Publishes a GitHub release (via `gh`) with the six binaries,
 #      checksums.txt, and install.sh attached.
 #
 # Requirements: go, gh (authenticated), awk, shasum (or sha256sum).
@@ -97,10 +97,13 @@ DIST="$(mktemp -d)"
 trap 'rm -rf "$DIST"' EXIT
 
 echo "building into $DIST ..."
-for OS in linux darwin; do
+ASSETS=()
+for OS in linux darwin windows; do
   for ARCH in amd64 arm64; do
     OUT="yoyo-${OS}-${ARCH}"
+    if [[ "$OS" == windows ]]; then OUT+=".exe"; fi
     echo "  → $OUT"
+    ASSETS+=("$OUT")
     GOOS=$OS GOARCH=$ARCH CGO_ENABLED=0 go build \
       -trimpath \
       -ldflags "-s -w -X main.version=${TAG}" \
@@ -113,7 +116,7 @@ done
 
 (
   cd "$DIST"
-  $SHA_CMD yoyo-linux-amd64 yoyo-linux-arm64 yoyo-darwin-amd64 yoyo-darwin-arm64 > checksums.txt
+  $SHA_CMD "${ASSETS[@]}" > checksums.txt
 )
 echo "---- checksums.txt ----"
 cat "${DIST}/checksums.txt"
@@ -159,10 +162,7 @@ gh release create "$TAG" \
   --repo "$REPO" \
   --title "$TAG" \
   --notes-file "$NOTES" \
-  "${DIST}/yoyo-linux-amd64" \
-  "${DIST}/yoyo-linux-arm64" \
-  "${DIST}/yoyo-darwin-amd64" \
-  "${DIST}/yoyo-darwin-arm64" \
+  "${ASSETS[@]/#/$DIST/}" \
   "${DIST}/checksums.txt" \
   "${DIST}/install.sh"
 

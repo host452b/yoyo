@@ -1,10 +1,11 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package proxy_test
 
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -175,6 +176,9 @@ func TestTaskRestartAndEchoGuard(t *testing.T) {
 }
 
 func TestTaskVerifier(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell")
+	}
 	for _, pass := range []bool{true, false} {
 		check := filepath.Join(t.TempDir(), "verify")
 		request := "A"
@@ -229,6 +233,9 @@ func TestTaskPasteAndUndo(t *testing.T) {
 }
 
 func TestTaskVerifierReturnsToInterruptedRequest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell")
+	}
 	check := filepath.Join(t.TempDir(), "verify")
 	if err := os.WriteFile(check, []byte("#!/bin/sh\ntest \"$1:$2:$(cat)\" = 2:1:B\n"), 0700); err != nil {
 		t.Fatal(err)

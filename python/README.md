@@ -14,8 +14,9 @@ pip install yoyo-cli
 already taken on PyPI by an unrelated placeholder. The installed CLI
 command is still just `yoyo`.)
 
-pip will pick the matching pre-built binary for your OS / architecture
-(linux-amd64, linux-arm64, macos-amd64, macos-arm64). No Go toolchain needed.
+pip selects a binary for Linux, macOS, or Windows on x64 or ARM64.
+The Windows preview requires a terminal with ConPTY support. Use Windows Terminal with a 64-bit Python installation.
+The Windows wheel installs `yoyo.exe` in the Python Scripts directory.
 
 After install:
 
